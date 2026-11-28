@@ -51,6 +51,7 @@ public class CompleteCollectionMod : MelonMod
     public static string PVineBundleId = "PvZCC_PVineAssets";
     public static string ElectricPeashooterBundleId = "PvZCC_ElectricPeashooterAssets";
     public static string SnapPeaBundleId = "PvZCC_SnapPeaAssets";
+    public static string InfinutBundleId = "PvZCC_InfinutAssets";
 
     #endregion
 
@@ -103,6 +104,7 @@ public class CompleteCollectionMod : MelonMod
             RegistryBridge.RegisterAssetBundle(PVineBundleId, "Mods/CompleteCollection/pvzpvinebundle");
             RegistryBridge.RegisterAssetBundle(ElectricPeashooterBundleId, "Mods/CompleteCollection/pvzelectric_peashooterbundle");
             RegistryBridge.RegisterAssetBundle(SnapPeaBundleId, "Mods/CompleteCollection/pvzsnappeabundle");
+            RegistryBridge.RegisterAssetBundle(InfinutBundleId, "Mods/CompleteCollection/pvzinfinutbundle");
 
         };
         
@@ -167,6 +169,7 @@ public class CompleteCollectionMod : MelonMod
             CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<SnapPeaHeadProjectileDefinition>());
             CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<SnapPeaPeaProjectileDefinition>());
             CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<SnapPeaDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<InfinutDefinition>());
 
             ZombieCards.RegisterAll();
         };
