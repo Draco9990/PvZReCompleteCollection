@@ -78,7 +78,7 @@ public class ChardGuardDefinition : CustomPlantDefinition
 // zombie goes); RectZombieProximity {mX -25, mY -50, mWidth 98, mHeight 60} = how close a zombie gets before he reacts; the
 // first "special" action's rect {-25, -30, 85, 30} is the trigger, the second's {-40, -125, 132, 220} with Damage 60 is the
 // area the spring hits. The rects are PvZ2 board px around the plant's origin (its centre); used here around the plant's
-// centre, in his own lane (the trigger) and the lanes either side (the area the spring hits).
+// centre, in his own lane (the trigger and, per the wiki, the area the spring hits; the data rect is 220 tall, the wiki says "Own Tile").
 [RegisterTypeInIl2Cpp]
 public class ChardGuardBehaviorController : CustomPlantBehaviorController
 {
@@ -101,13 +101,15 @@ public class ChardGuardBehaviorController : CustomPlantBehaviorController
     private const float TriggerLeft = 25f;
     private const float TriggerRight = 60f;
 
-    // The spring hits [centre - 40, centre + 92] (the second special's rect) in his lane and the lanes either side.
+    // The spring hits [centre - 40, centre + 92] (the second special's rect) in his own lane only (PvZ2 wiki: range "Own Tile",
+    // "all zombies directly in front of him").
     private const float ShoveLeft = 40f;
     private const float ShoveRight = 92f;
     private const int ShoveDamage = 60;
 
-    // KnockbackOffset 200, KnockbackTime 0.5 s, KnockbackHeight 130.
-    private const float KnockbackDistance = 200f;
+    // KnockbackOffset 200, KnockbackTime 0.5 s, KnockbackHeight 130. The wiki says 3.125 tiles for it, so a PvZ2 data unit is a
+    // 64th of a tile, not an 80th: 200 * 80 / 64 = 250 Replanted pixels.
+    private const float KnockbackDistance = 250f;
     private const int KnockbackTicks = 50;
     private const float KnockbackHop = 130f;
 
@@ -209,7 +211,7 @@ public class ChardGuardBehaviorController : CustomPlantBehaviorController
 
         shoved = true;
 
-        foreach (var zombie in FindZombies(ShoveLeft, ShoveRight, 1))
+        foreach (var zombie in FindZombies(ShoveLeft, ShoveRight, 0))
         {
             zombie.TakeDamage(ShoveDamage, (DamageFlags)0);
             ZombiePushBack.Push(zombie, Board, KnockbackDistance, KnockbackTicks, KnockbackHop);
@@ -259,13 +261,12 @@ public class ChardGuardBehaviorController : CustomPlantBehaviorController
         return result;
     }
 
-    // Heavy, buried, flying and scenery zombies are neither pushed nor do they arm or trigger him (the same list as Spring Bean's).
+    // Vehicles, buried, flying and scenery zombies are neither pushed nor do they arm or trigger him. Gargantuars ARE flung: the
+    // wiki recommends him against them (it lists only Parrot/Dove, stilt-walkers and the like as exceptions).
     private static bool CanBeShoved(ZombieType type)
     {
         switch (type)
         {
-            case ZombieType.Gargantuar:
-            case ZombieType.RedeyeGargantuar:
             case ZombieType.Zamboni:
             case ZombieType.Bobsled:
             case ZombieType.Boss:

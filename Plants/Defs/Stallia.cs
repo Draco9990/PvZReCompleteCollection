@@ -24,8 +24,8 @@ public class StalliaDefinition : CustomPlantDefinition
         m_entryStatus = ReloadedEntryStatus.Ready;
 
         SetName("Stallia", false);
-        SetDescription("When a zombie bites into her, Stallia puffs out a cloud of purple spores that leaves every zombie in a 3x3 area stuck in place for twelve seconds. They can still be hurt, they just cannot go anywhere.", false);
-        SetTooltip("Goes off when a zombie bites her: stalls every zombie in a 3x3 area for 12 seconds.", false);
+        SetDescription("When a zombie bites into her, Stallia puffs out a cloud of purple spores that slows every zombie in a 3x3 area down for twelve seconds. The slowing does not stack with other slowing effects.", false);
+        SetTooltip("Goes off when a zombie bites her: slows every zombie in a 3x3 area for 12 seconds.", false);
 
         // PvZ2 StalliaDefault: Cost 0 (free), Hitpoints 300, PacketCooldown 20, IsInstant/IsConsumable.
         // PacketCooldown 20 -> m_refreshTime 2000 (~100 ticks/sec, same mapping as every other port here).
@@ -170,11 +170,9 @@ public class StalliaBehaviorController : CustomPlantBehaviorController
         StallZombies();
     }
 
-    // "Stall" = the game's own butter immobilisation (what Kernel-pult's butter does): the zombie neither
-    // walks nor chews while Zombie.mButteredCounter runs, and may still be damaged. ApplyButter() is the
-    // native entry point (it also skips what butter never works on - Zomboni, boss, zombies in
-    // states that cannot be held); it sets the counter to 4 s, so once it has taken hold the counter is
-    // stretched to the 12 s of PvZ2's StallDuration.
+    // "Stall" = the game's own chill slow (what a Snow Pea's hit does): PvZ2 wiki says Stallia SLOWS zombies ("does not stack with
+    // other slowing effects"), it does not stop them (the first port used butter, a full stop). ApplyChill() is the native entry
+    // point; once it has taken hold the counter is stretched to the 12 s of PvZ2's StallDuration.
     private void StallZombies()
     {
         var plantRect = Plant.GetPlantRect();
@@ -204,10 +202,10 @@ public class StalliaBehaviorController : CustomPlantBehaviorController
                 continue;
             }
 
-            zombie.ApplyButter();
-            if (zombie.mButteredCounter > 0)
+            zombie.ApplyChill(false);
+            if (zombie.mChilledCounter > 0)
             {
-                zombie.mButteredCounter = Math.Max(zombie.mButteredCounter, StallTicks);
+                zombie.mChilledCounter = Math.Max(zombie.mChilledCounter, StallTicks);
             }
         }
     }

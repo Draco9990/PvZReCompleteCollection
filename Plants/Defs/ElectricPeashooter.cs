@@ -152,8 +152,9 @@ public class ElectricPeashooterBehaviorController : CustomPlantBehaviorControlle
 
 // PvZ2 ElectricPeaDefault: BaseDamage 5, lightning + shooter damage flags, speed 333 (a pea's), DiesOnImpact false
 // (it pierces), art ELECTRIC_PEASHOOTER_ELECTROBALL. The plant's BoltDamage 20 / BoltRange 2 / BoltFrequency 0.5 s /
-// BoltCount 2 are done by the ball itself: while it flies, every half second it zaps the two nearest zombies
-// within two tiles of it, in any lane.
+// BoltCount 2 are done by the ball itself: while it flies, every half second it zaps two zombies within two tiles of it
+// in the lanes above and below its own (wiki: "forked lightning damage to surrounding Zombies in one extra lane above and
+// below"), picked at random; the nearest of its own lane only when there is none next door.
 [RegisterTypeInIl2Cpp]
 public class ElectricPeaProjectileDefinition : CustomProjectileDefinition
 {
@@ -267,6 +268,13 @@ public class ElectricPeaBehaviorController : CustomProjectileBehaviorController
         return false;
     }
 
+    private sealed class BoltTarget
+    {
+        public Zombie Zombie;
+        public bool SameLane;
+        public float Distance;
+    }
+
     private void ZapNearbyZombies()
     {
         if (Board?.m_zombies?.m_list == null)
@@ -276,35 +284,91 @@ public class ElectricPeaBehaviorController : CustomProjectileBehaviorController
 
         var customDef = ProjectileDefinition.TryCast<ElectricPeaProjectileDefinition>();
 
-        var targets = ZombieSnapshot.Items(Board)
+        // PvZ2 wiki: "forked lightning damage to surrounding Zombies in one extra lane above and below" - so only the ball's
+        // own lane and the lane above and below are eligible, within BoltRangeTiles of the ball. The forks go to the
+        // neighbouring lanes first, picked at random (the ball already hits its own lane's zombies by passing through
+        // them); only when no neighbour is in range do they fall on the nearest zombies of its own lane.
+        var inRange = ZombieSnapshot.Items(Board)
             .Select(z => z.mItem)
             .Where(z => z != null
                         && !z.IsDeadOrDying()
-                        && z.EffectedByDamage(DamageRangeFlags.Ground))
-            .Select(z => new
+                        && z.EffectedByDamage(DamageRangeFlags.Ground)
+                        && System.Math.Abs(z.mRow - Projectile.mRow) <= 1)
+            .Select(z => new BoltTarget
             {
                 Zombie = z,
+                SameLane = z.mRow == Projectile.mRow,
                 Distance = Mathf.Sqrt(Mathf.Pow((z.mPosX - Projectile.mPosX) / TileWidth, 2f)
                                       + Mathf.Pow(z.mRow - Projectile.mRow, 2f))
             })
             .Where(e => e.Distance <= BoltRangeTiles)
-            .OrderBy(e => e.Distance)
+            .ToList();
+
+        var targets = inRange.Where(e => !e.SameLane).OrderBy(e => UnityEngine.Random.value)
+            .Concat(inRange.Where(e => e.SameLane).OrderBy(e => e.Distance))
             .Take(BoltCount)
             .ToList();
 
-        // The bolt is drawn from the ball to the zombie (ZombieClipEffect): the ball's centre is where its art is
-        // actually drawn.
-        Vector3 ballCenter = Vector3.zero;
-        bool haveBall = Projectile?.mController != null
-                        && ZombieClipEffect.TryGetDrawnCenter(Projectile.mController.gameObject, out ballCenter);
+        // The bolt is drawn from the ball to the zombie (ZombieClipEffect) and keeps following the ball while it flies on
+        // (the clip lasts half a second, in which the ball covers a couple of tiles).
+        var ballCenter = BallCenter();
 
         foreach (var entry in targets)
         {
             entry.Zombie.TakeDamage(BoltDamage, customDef.m_damageFlags);
             if (customDef?.HitEffectPrefab != null)
             {
-                ZombieClipEffect.Spawn(entry.Zombie, customDef.HitEffectPrefab, "animation", 1f, haveBall ? ballCenter : null);
+                ZombieClipEffect.Spawn(entry.Zombie, customDef.HitEffectPrefab, "animation", 1f, ballCenter, 1f, BallCenter);
             }
+        }
+    }
+
+    // The centre of the BALL in world space. The projectile's art is the ball with a long trailing tail underneath, so the
+    // centre of everything drawn sits well below the ball: take the top of the drawn bounds instead and go down half a ball
+    // (the ball is about 0.65 of the art's width: 57-69 art px in a 92-112 px wide frame).
+    private const float BallWidthFraction = 0.65f;
+
+    private Vector3? BallCenter()
+    {
+        try
+        {
+            var obj = Projectile?.mController?.gameObject;
+            if (obj == null)
+            {
+                return null;
+            }
+
+            bool any = false;
+            Bounds bounds = default;
+            foreach (var renderer in obj.GetComponentsInChildren<Renderer>(false))
+            {
+                if (renderer == null || !renderer.enabled || renderer.bounds.size.sqrMagnitude <= 0f)
+                {
+                    continue;
+                }
+
+                if (!any)
+                {
+                    bounds = renderer.bounds;
+                    any = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+
+            if (!any)
+            {
+                return null;
+            }
+
+            float diameter = bounds.size.x * BallWidthFraction;
+            return new Vector3(bounds.center.x, bounds.max.y - diameter / 2f, bounds.center.z);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

@@ -25,8 +25,8 @@ public class SpringBeanDefinition : CustomPlantDefinition
         m_entryStatus = ReloadedEntryStatus.Ready;
 
         SetName("Spring Bean", false);
-        SetDescription($"Spring Bean flattens himself as zombies get close. The moment one steps on him he springs up and boings it away. On a level with water that is a big throw into the nearest pool - the zombie drowns, but the effort uses Spring Bean up. Anywhere else it is only a short bounce back: he naps for ten seconds and can do it {SpringBeanBehaviorController.WeakPushCount} times before he is spent.", false);
-        SetTooltip($"Bounces a zombie back up to {SpringBeanBehaviorController.WeakPushCount} times (a 10 second nap in between). Throwing a zombie into the water uses him up at once.", false);
+        SetDescription($"Spring Bean flattens himself as zombies get close. The moment one steps on him he springs up and boings it away. On a level with water that is a big throw into the nearest pool and the zombie drowns. Anywhere else it is a short bounce back. Either way he then naps for ten seconds, and does it all again, for as long as he lives (Gargantuars are bounced, but are too big to throw into the water).", false);
+        SetTooltip("Bounces the first zombie that steps on him back (or into the water), then naps for 10 seconds. Unlimited uses.", false);
 
         // PvZ2 SpringbeanDefault: Cost 50, Hitpoints 300, PacketCooldown 20. PacketCooldown 20 -> m_refreshTime
         // 2000 (~100 ticks/sec, same mapping as every other port here).
@@ -67,7 +67,6 @@ public class SpringBeanDefinition : CustomPlantDefinition
 // coils) -> "idle3" (flat, loops: armed) -> [a zombie steps on him] "attack2" (65 frames: springs up; the build
 // bakes an ExecuteAttack event on frame 9, PvZBundleBuilder.ExtraLaunchFrames, where the stem is fully
 // stretched) -> "recover" (41 frames, asleep, loops) -> [recovery over] "recover2" (25 frames, wakes up) -> idle.
-// A spent bean (below) plays the whole of "attack2" and is then removed with Plant.Die() instead of sleeping.
 //
 // PvZ2 SpringbeanDefault: KnockbackTime 0.5 s, KnockbackHeight 130, KnockbackOffset 80 (how far back in X the
 // zombie goes), AttackRecoveryTime 10 s, RectZombieProximity x -64..+74 (a zombie that close arms him), trigger
@@ -79,21 +78,13 @@ public class SpringBeanDefinition : CustomPlantDefinition
 //  * A zombie that already swims (Snorkel, Dolphin Rider, ducky tube / in the pool) and every zombie on a level
 //    without water gets the weak pushback instead: 80 px back with a hop (CoreLib's ZombiePushBack).
 //
-// Charges (the mod author's design, from how they remember him): a spring that only pushes zombies back
-// (no water on the level, or only swimmers hit) uses one of WeakPushCount charges (default 3); the 10 s nap
-// (PvZ2's AttackRecoveryTime) sits between pushes. A spring that throws a zombie into the water uses him up
-// at once, whatever charges were left. When he is used up he plays out "attack2" and is removed with
-// Plant.Die(), the call every one-shot plant here ends in (Gold Bloom, Chilly Pepper, ...: their baked
-// OwnerDie event -> AnimationScripts.OwnerDie -> Plant.Die). It is called from the controller instead of an
-// OwnerDie event because the same "attack2" clip is also the spring of the pushes that leave him alive.
-// A spring that finds no zombie left to push (it died meanwhile) costs no charge.
+// Uses: unlimited, with the 10 s nap (PvZ2's AttackRecoveryTime) after every spring - the PvZ2 wiki: "After bouncing, he will
+// fall asleep for 10 seconds". (The first port had him used up after 3 pushes or one throw into the water: the mod author's
+// memory of him, not the wiki's.) Gargantuars are bounced like the rest (wiki) but never thrown into the water.
 [RegisterTypeInIl2Cpp]
 public class SpringBeanBehaviorController : CustomPlantBehaviorController
 {
     #region Variables
-
-    // How many weak pushes (no water on the level, or a swimmer) he can do before he is used up.
-    public const int WeakPushCount = 3;
 
     // States as plain ints (the injected Il2Cpp class keeps to simple field types).
     private const int Idle = 0;
@@ -101,8 +92,9 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
     private const int Armed = 2;
     private const int Springing = 3;
 
-    // KnockbackOffset 80, KnockbackTime 0.5 s, KnockbackHeight 130.
-    private const float KnockbackDistance = 80f;
+    // KnockbackOffset 80, KnockbackTime 0.5 s, KnockbackHeight 130. The wiki says 1.25 tiles for it, so a PvZ2 data unit is a 64th
+    // of a tile: 80 * 80 / 64 = 100 Replanted pixels.
+    private const float KnockbackDistance = 100f;
     private const int KnockbackTicks = 50;
     private const float KnockbackHop = 130f;
     private const int HitDamage = 1;
@@ -114,10 +106,6 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
 
     // AttackRecoveryTime 10 s.
     private const int RecoveryTicks = 10 * 100;
-
-    // "attack2" is 65 frames at 30 fps = 217 ticks at normal speed; a used-up bean is removed just before the
-    // clip's tail would hand over to the sleeping "recover" loop.
-    private const int SpringClipTicks = 210;
 
     // The "attack" clip is 30 frames at 30 fps: one second at normal speed. Counted in ticks so it follows the
     // game speed like the clip does.
@@ -134,8 +122,6 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
 
     private int state = Idle;
     private int stateTicks;
-    private int pushesLeft = WeakPushCount;
-    private bool usedUp;
 
     #endregion
 
@@ -190,18 +176,6 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
                 break;
 
             case Springing:
-                // A used-up bean ends with the spring (Plant.Die, like the instant plants' OwnerDie).
-                if (usedUp)
-                {
-                    if (stateTicks >= SpringClipTicks)
-                    {
-                        usedUp = false;
-                        Plant.Die();
-                    }
-
-                    break;
-                }
-
                 // The hit is the clip's ExecuteAttack event (OnAnimationAttackEvent); the clip then lands
                 // in "recover" (asleep) by itself, the recovery countdown runs from the moment he sprang.
                 if (stateTicks >= RecoveryTicks)
@@ -230,22 +204,18 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
             return;
         }
 
-        bool pushedAny = false;
-        bool threwIntoWater = false;
-
         foreach (var zombie in FindZombies(0f, TriggerRightPadding + 10f))
         {
-            pushedAny = true;
             zombie.TakeDamage(HitDamage, (DamageFlags)0);
 
             // Into the nearest water when there is any and the zombie is not already a swimmer ...
             if (!zombie.IsDeadOrDying()
+                && !IsGargantuar(zombie.mZombieType)
                 && !ZombieWaterLaunch.IsLaunched(zombie)
                 && !ZombieWaterLaunch.IsSwimmer(zombie)
                 && ZombieWaterLaunch.TryFindWaterTarget(Board, zombie, out int waterRow, out int waterColumn))
             {
                 ZombieWaterLaunch.Launch(Board, zombie, waterRow, waterColumn, WaterLaunchTicks, WaterLaunchHop);
-                threwIntoWater = true;
                 continue;
             }
 
@@ -253,16 +223,11 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
             ZombiePushBack.Push(zombie, Board, KnockbackDistance, KnockbackTicks, KnockbackHop);
         }
 
-        if (!pushedAny)
-        {
-            return;
-        }
+    }
 
-        // A throw into the water uses him up at once; a weak push (also one that only hit a swimmer) uses one charge.
-        if (threwIntoWater || --pushesLeft <= 0)
-        {
-            usedUp = true;
-        }
+    private static bool IsGargantuar(ZombieType type)
+    {
+        return type == ZombieType.Gargantuar || type == ZombieType.RedeyeGargantuar;
     }
 
     private Zombie FindZombie(float leftPadding, float rightPadding)
@@ -272,8 +237,8 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
     }
 
     // Live, bounceable zombies of the bean's own lane whose body overlaps [plant.x - leftPadding,
-    // plant.x + plant width + rightPadding]. (Gargantuars and other heavy or special zombies are not bounced,
-    // so they neither arm nor trigger him.)
+    // plant.x + plant width + rightPadding]. (Vehicles, buried, flying and scenery zombies are not bounced, so they neither arm
+    // nor trigger him; Gargantuars are.)
     private List<Zombie> FindZombies(float leftPadding, float rightPadding)
     {
         var result = new List<Zombie>();
@@ -313,8 +278,6 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
     {
         switch (type)
         {
-            case ZombieType.Gargantuar:
-            case ZombieType.RedeyeGargantuar:
             case ZombieType.Zamboni:
             case ZombieType.Bobsled:
             case ZombieType.Boss:
@@ -335,8 +298,6 @@ public class SpringBeanBehaviorController : CustomPlantBehaviorController
 
         state = Idle;
         stateTicks = 0;
-        pushesLeft = WeakPushCount;
-        usedUp = false;
     }
 
     #endregion

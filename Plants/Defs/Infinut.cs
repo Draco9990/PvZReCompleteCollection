@@ -109,12 +109,18 @@ public class InfinutBehaviorController : CustomPlantBehaviorController
 
     private const int CheckInterval = 10;
 
+    // PvZ2 wiki: he "will regenerate his health after 15 seconds of not taking any damage" (a hurt one that has not been
+    // destroyed too, not only the spent one coming back).
+    private const int RegenAfterTicks = 15 * 100;
+
     private const int FullHealth = InfinutDefinition.HitPoints;
 
     private State state = State.Whole;
     private int stateTicks;
     private int ticks;
     private int shownTier;
+    private int lastHealth = -1;
+    private int lastDamageTick;
 
     #endregion
 
@@ -173,6 +179,7 @@ public class InfinutBehaviorController : CustomPlantBehaviorController
                     state = State.Whole;
                     stateTicks = 0;
                     shownTier = 0;
+                    lastHealth = -1;
                 }
                 break;
         }
@@ -186,6 +193,20 @@ public class InfinutBehaviorController : CustomPlantBehaviorController
             Spend();
             return;
         }
+
+        // Passive regeneration: a hurt nut that has taken no damage for 15 s is whole again.
+        int health = Plant.mPlantHealth;
+        if (lastHealth < 0 || health < lastHealth)
+        {
+            lastDamageTick = ticks;
+        }
+        else if (health < FullHealth && ticks - lastDamageTick >= RegenAfterTicks)
+        {
+            Plant.mPlantHealth = FullHealth;
+            health = FullHealth;
+        }
+
+        lastHealth = health;
 
         if (ticks % CheckInterval != 0)
         {
@@ -262,6 +283,8 @@ public class InfinutBehaviorController : CustomPlantBehaviorController
         stateTicks = 0;
         ticks = 0;
         shownTier = 0;
+        lastHealth = -1;
+        lastDamageTick = 0;
     }
 
     #endregion

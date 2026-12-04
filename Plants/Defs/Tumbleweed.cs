@@ -32,15 +32,14 @@ public class TumbleweedDefinition : CustomPlantDefinition
         SetDescription("A one-way ticket to Bounce Town. Tumbleweed doesn't wait around - the moment he's planted, he's already rolling.", false);
         SetTooltip("Tumbleweed instantly launches himself down the lane, bouncing diagonally between zombies he hits.", false);
 
-        // Estimated - couldn't find a PlantProperties entry for Tumbleweed in
-        // the ripped RESOURCES.json (unlike FirePeashooter's), so this is a
-        // guess at a fitting cheap/fast one-shot tier, not a verified real value.
-        m_seedCost = 25;
-        m_versusCost = 25;
+        // There is no PlantProperties entry for Tumbleweed in the ripped data, so these are the PvZ2 wiki's numbers (the first
+        // port guessed 25 sun / 5 s / 20 damage): 50 sun, recharge 5.5 s, 15 damage.
+        m_seedCost = 50;
+        m_versusCost = 50;
 
-        m_refreshTime = 500;
-        m_versusBaseRefreshTime = 500;
-        m_versusSuddenDeathRefreshTime = 125;
+        m_refreshTime = 550;
+        m_versusBaseRefreshTime = 550;
+        m_versusSuddenDeathRefreshTime = 138;
 
         SetSeedPacketImage(CompleteCollectionMod.TumbleweedBundleId, "assets/plantrip/tumbleweed/spr_seedpacket_tumbleweed.png");
         SetPreviewImage(CompleteCollectionMod.TumbleweedBundleId, "assets/plantrip/tumbleweed/spr_seedpacket_tumbleweed.png");
@@ -192,7 +191,7 @@ public class TumbleweedProjectileDefinition : CustomProjectileDefinition
     {
         TumbleweedProjectileType = m_projectileType;
 
-        m_damage = 20;
+        m_damage = 15;
         m_motionType = ProjectileMotion.Straight;
         SetDamageRangeFlags(DamageRangeFlags.Ground);
         SetHitSfx(CompleteCollectionMod.TumbleweedBundleId, "assets/plantrip/tumbleweed/sounds/168329485.ogg");
@@ -260,13 +259,14 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
     // bounce after the 1st/2nd/3rd/4th+ hit) - that let a packed row of 4+
     // zombies get fully mowed down with zero chance of ever bouncing away,
     // which felt far too strong. Now it ALWAYS bounces after resolving a
-    // row. How many zombies that row-visit hits is its own layered roll -
-    // the one that triggered the impact is always hit (100%), then 30%
-    // chance of a 2nd, and if that lands, 15% chance of a 3rd - and any
-    // extras beyond the first are picked from a generous forward sweep:
-    // only zombies further along in the direction of travel (higher
-    // mPosX) than the one that triggered the impact, closest first, within
-    // SweepRange, never zombies already passed behind it.
+    // row. Every zombie of the row-visit is hit (PvZ2 wiki: he knocks back
+    // "any zombie he runs into" and hits each only once; the 30%/15% "extra
+    // hit" roll of the first port was a misreading of the wiki's toss-off-lawn
+    // table and is gone): the one that triggered the impact plus the zombies
+    // of a generous forward sweep - only zombies further along in the
+    // direction of travel (higher mPosX) than the trigger, within
+    // SweepRange, never zombies already passed behind it. Each one takes the
+    // damage; the 60% knockback is rolled separately per zombie (KnockBack).
     private const float SweepRange = 120f;
 
     private bool isBouncing;
@@ -316,19 +316,14 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
         // if this exact zombie briefly failed one of those checks despite
         // the engine already having called PreDoImpact for it.
         DamageZombie(theZombie);
-        ZombiePushBack.Push(theZombie, Board, TileWidth * 2f, ZombiePushTicks);
+        KnockBack(theZombie);
         SpawnHitEffect(theZombie);
 
-        int extraHits = RollHitCount() - 1;
-        if (extraHits > 0)
+        foreach (var zombie in FindZombiesToHit(theZombie.mRow, theZombie.mPosX, theZombie))
         {
-            var extraZombies = FindZombiesToHit(theZombie.mRow, theZombie.mPosX, theZombie, extraHits);
-            foreach (var zombie in extraZombies)
-            {
-                DamageZombie(zombie);
-                ZombiePushBack.Push(zombie, Board, TileWidth * 2f, ZombiePushTicks);
-                SpawnHitEffect(zombie);
-            }
+            DamageZombie(zombie);
+            KnockBack(zombie);
+            SpawnHitEffect(zombie);
         }
 
         // Board.mPlantRow.Length isn't actually the row count (it didn't
@@ -353,21 +348,17 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
         return false;
     }
 
-    // Layered roll: the triggering zombie is always hit (100%), then 30%
-    // chance of a 2nd, and only if that lands, 15% chance of a 3rd.
-    private static int RollHitCount()
-    {
-        int count = 1;
-        if (UnityEngine.Random.value < 0.30f)
-        {
-            count = 2;
-            if (UnityEngine.Random.value < 0.15f)
-            {
-                count = 3;
-            }
-        }
+    // PvZ2 wiki: a hit knocks the zombie back with a 60 % chance, by 1.53125 tiles (so not every hit, and not as far as the
+    // first port's flat 2 tiles; its tile figures are in the 64-unit PvZ2 tile, 1.53125 of them are 1.53125 of Replanted's 80 px).
+    private const float KnockbackChance = 0.6f;
+    private const float KnockbackTiles = 1.53125f;
 
-        return count;
+    private void KnockBack(Zombie zombie)
+    {
+        if (UnityEngine.Random.value < KnockbackChance)
+        {
+            ZombiePushBack.Push(zombie, Board, TileWidth * KnockbackTiles, ZombiePushTicks);
+        }
     }
 
     // Generous forward hitbox sweep, not a tight per-zombie collision check -
@@ -377,8 +368,8 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
     // needing repeated native collisions to do it. Zombies already passed
     // (behind, lower mPosX) are excluded - the tumbleweed doesn't hit
     // backward. triggerZombie itself is excluded since PreDoImpact already
-    // hits it directly - this only looks for the extras beyond it.
-    private List<Zombie> FindZombiesToHit(int row, float centerX, Zombie triggerZombie, int maxHits)
+    // hits it directly - this only looks for the other zombies of the sweep.
+    private List<Zombie> FindZombiesToHit(int row, float centerX, Zombie triggerZombie)
     {
         return ZombieSnapshot.Items(Board)
             .Where(z => z.mItem != null
@@ -390,7 +381,6 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
                         && z.mItem.mPosX - centerX <= SweepRange)
             .OrderBy(z => z.mItem.mPosX)
             .Select(z => z.mItem)
-            .Take(maxHits)
             .ToList();
     }
 

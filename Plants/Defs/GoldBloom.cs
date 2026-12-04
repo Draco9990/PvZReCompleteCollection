@@ -74,9 +74,10 @@ public class GoldBloomBehaviorController : CustomPlantBehaviorController
 {
     #region Variables
 
-    // PvZ2 Gold Bloom: SunProducer125, against 50 for PvZ2's Sunflower (2.5x). Replanted's
-    // Sunflower makes one 25-sun coin, so 2.5x is 62.5: normal + normal + small = 65, one coin per pulse.
-    private static readonly CoinType[] PulseCoins = { CoinType.Sun, CoinType.Sun, CoinType.SmallSun };
+    // PvZ2 wiki: three pulses, each a Normal and a Large sun ("3 Normal sun and 3 Large sun, 375 sun in total"). Replanted's
+    // own coins are worth 25 (normal) and 50 (large): 3 x (25 + 50) = 225 sun. (The first port gave 3 coins, 65 sun, a misreading
+    // of the data's SunProducer125 as the whole payout.)
+    private const int Pulses = 3;
 
     // Let the skin finish applying before asking it to play a clip.
     private const float StartDelaySeconds = 0.25f;
@@ -124,12 +125,13 @@ public class GoldBloomBehaviorController : CustomPlantBehaviorController
     {
         base.OnAnimationAttackEvent();
 
-        if (pulses >= PulseCoins.Length)
+        if (pulses >= Pulses)
         {
             return;
         }
 
-        Board.AddCoin(Plant.mX, Plant.mY, PulseCoins[pulses], CoinMotion.FromPlant);
+        Board.AddCoin(Plant.mX, Plant.mY, CoinType.Sun, CoinMotion.FromPlant);
+        Board.AddCoin(Plant.mX, Plant.mY, CoinType.LargeSun, CoinMotion.FromPlant);
         pulses++;
     }
 

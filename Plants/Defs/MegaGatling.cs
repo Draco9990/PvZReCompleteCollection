@@ -30,7 +30,7 @@ public class MegaGatlingDefinition : CustomPlantDefinition
 
         SetName("Mega Gatling Pea", false);
         SetDescription("Mega Gatling Pea spins up a barrage of peas down its lane, and now and then throws in a giant pea that flattens whatever it hits.", false);
-        SetTooltip("Fires a stream of peas, and every few volleys a giant pea.", false);
+        SetTooltip("Fires a stream of peas, and once in a while (2 % of volleys) a giant pea.", false);
 
         // PvZ2 MegaGatlingDefault: Cost 400, Hitpoints 300 (= Replanted's Peashooter), PacketCooldown 5.
         // PacketCooldown 5 -> m_refreshTime 500 (~100 ticks/sec), like Peapod and Primal Wall-nut.
@@ -84,14 +84,16 @@ public class MegaGatlingBehaviorController : CustomPlantBehaviorController
 {
     #region Variables
 
-    // Number of ExecuteAttack events baked on the attack clip (PvZBundleBuilder.ExtraLaunchOffsets,
-    // "megagatling"). Only used to document; the code reacts to each event as it comes.
-    private const int ShotsPerVolley = 5;
+    // The attack clip carries 5 baked ExecuteAttack events (PvZBundleBuilder.ExtraLaunchOffsets, "megagatling"; 5 is the Plant
+    // Food volley), but PvZ2 wiki: the plant "burst-fires 4 peas" normally, so the fifth event of a volley is ignored.
+    private const int ShotsPerVolley = 4;
 
-    // PvZ2 only fires the giant pea (GiantPeaDefault, 600 damage - thirty peas' worth) as the Plant Food
-    // action, which this mod does not have, so it is rationed instead: the first shot of every Nth volley
-    // is a giant pea, the rest are normal peas. Tune to taste.
-    private const int VolleysPerGiantPea = 3;
+    // PvZ2 wiki: every attack has a 2 % chance to be a spontaneous Plant Food one (a giant pea, GiantPeaDefault, 600 damage -
+    // thirty peas' worth). This mod has no Plant Food, so that 2 % chance rolls the first shot of a volley into a giant pea.
+    private const float GiantPeaChance = 0.02f;
+
+    // Whether this volley's first shot is the giant pea (rolled when the volley starts).
+    private bool giantThisVolley;
 
     // Same nudge FirePeashooter / Peapod use (identical PvZ2 spawn offset, 35/-32). Tune by eye in game.
     private const float MouthHeightOffset = 23f;
@@ -101,9 +103,8 @@ public class MegaGatlingBehaviorController : CustomPlantBehaviorController
     // a ball height lower. First-pass guess, tune by eye in game.
     private const float GiantPeaAnchorDrop = 45f;
 
-    // Shots seen since the current volley started, and volleys started so far (for the giant pea rhythm).
+    // Shots seen since the current volley started.
     private int shotsThisVolley;
-    private int volleys;
 
     #endregion
 
@@ -129,7 +130,7 @@ public class MegaGatlingBehaviorController : CustomPlantBehaviorController
         }
 
         shotsThisVolley = 0;
-        volleys++;
+        giantThisVolley = UnityEngine.Random.value < GiantPeaChance;
         PlayAnimation("attack");
     }
 
@@ -143,8 +144,13 @@ public class MegaGatlingBehaviorController : CustomPlantBehaviorController
             return;
         }
 
+        if (shotsThisVolley >= ShotsPerVolley)
+        {
+            return;
+        }
+
         shotsThisVolley++;
-        bool giant = shotsThisVolley == 1 && volleys % VolleysPerGiantPea == 0;
+        bool giant = shotsThisVolley == 1 && giantThisVolley;
 
         // Real native peas, like Peapod's (see FirePeashooter for why the mouth offset and
         // mDamageRangeFlags are needed with SpawnProjectile).
@@ -181,7 +187,7 @@ public class MegaGatlingBehaviorController : CustomPlantBehaviorController
         base.Reset();
 
         shotsThisVolley = 0;
-        volleys = 0;
+        giantThisVolley = false;
     }
 
     #endregion

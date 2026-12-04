@@ -23,12 +23,12 @@ public class NightshadeDefinition : CustomPlantDefinition
         m_entryStatus = ReloadedEntryStatus.Ready;
 
         SetName("Nightshade", false);
-        SetDescription($"Nightshade lashes out with a whirl of petals at the zombies right in front of it - a heavy blow ({NightshadeBehaviorController.SlapDamage} damage) that hurts everything in reach. It does it again and again for as long as it lives.", false);
-        SetTooltip($"Slaps the zombies in front of it for {NightshadeBehaviorController.SlapDamage} damage, again and again.", false);
+        SetDescription($"Nightshade lashes out with a whirl of petals at the zombies right in front of it - a heavy blow ({NightshadeBehaviorController.SlapDamage} damage) that hurts everything in reach. It has only {NightshadeBehaviorController.SlapCount} petal whirls in it, one every 4 seconds, and is a plain plant afterwards.", false);
+        SetTooltip($"Slaps the zombies in front of it for {NightshadeBehaviorController.SlapDamage} damage, every 4 seconds, {NightshadeBehaviorController.SlapCount} times in all.", false);
 
-        // PvZ2 NightshadeDefault: Cost 75, Hitpoints 300, PacketCooldown 5. Its melee is the "special" action, Damage 300, rect
-        // trigger {mX -25, mY -30, mWidth 120, mHeight 130} (the properties' MeleeDamage 200 is a plant stat, the action's own
-        // Damage is what is used here). PvZ2's ranged petals only fire under a Moon Flower's power, which Replanted does not have.
+        // PvZ2 NightshadeDefault: Cost 75, Hitpoints 300, PacketCooldown 5. Its melee is the "special" action, Damage 300 (the Chinese
+        // version's), rect trigger {mX -25, mY -30, mWidth 120, mHeight 130}. The international wiki says melee 200, every
+        // 4 s, "but can only do this three times" without a Moon Flower's power, which is what is used here. PvZ2's ranged petals only fire under a Moon Flower's power, which Replanted does not have.
         // PacketCooldown 5 -> m_refreshTime 500 (~100 ticks/sec, same mapping as every other port here).
         m_seedCost = 75;
         m_versusCost = 75;
@@ -79,16 +79,20 @@ public class NightshadeBehaviorController : CustomPlantBehaviorController
 {
     #region Variables
 
-    public const int SlapDamage = 300;
+    public const int SlapDamage = 200;
+
+    // The wiki: three slaps, then the petals are gone for good (the regrowing needs a Moon Flower's power, which Replanted does not have).
+    public const int SlapCount = 3;
 
     private const float ReachLeft = 25f;
     private const float ReachRight = 95f;
 
-    // "attack" is 95 frames at 30 fps = 317 ticks; the next slap may start after that.
-    private const int AttackClipTicks = 317 + 10;
+    // "attack" is 95 frames at 30 fps = 317 ticks; the wiki has a slap every 4 s, so the next one may start after 400.
+    private const int AttackClipTicks = 400;
     private const int CheckInterval = 5;
 
     private int ticksSinceStart = AttackClipTicks;
+    private int slapsStarted;
 
     // A plant never moves: its reach is worked out once, and the skin check stops once it has passed.
     private bool skinApplied;
@@ -121,6 +125,12 @@ public class NightshadeBehaviorController : CustomPlantBehaviorController
             return;
         }
 
+        // All the petals are gone: nothing more to do.
+        if (slapsStarted >= SlapCount)
+        {
+            return;
+        }
+
         if (!skinApplied)
         {
             if (!IsSkinApplied)
@@ -140,6 +150,7 @@ public class NightshadeBehaviorController : CustomPlantBehaviorController
         if (HasZombieInReach())
         {
             ticksSinceStart = 0;
+            slapsStarted++;
             PlayAnimation("attack");
         }
     }
@@ -223,6 +234,7 @@ public class NightshadeBehaviorController : CustomPlantBehaviorController
         base.Reset();
 
         ticksSinceStart = AttackClipTicks;
+        slapsStarted = 0;
         skinApplied = false;
         reachKnown = false;
     }

@@ -108,6 +108,7 @@ public class PeanutBehaviorController : CustomPlantBehaviorController
 
     private int tickCounter;
     private int shownTier = -1;
+    private bool skipThisVolley;
 
     #endregion
 
@@ -160,6 +161,20 @@ public class PeanutBehaviorController : CustomPlantBehaviorController
         if (FindTarget() == null)
         {
             return;
+        }
+
+        // PvZ2 wiki: "his fire rate is halved when he reaches his second degrade" (below half health): every other volley is skipped.
+        if (CurrentTier >= 2)
+        {
+            skipThisVolley = !skipThisVolley;
+            if (skipThisVolley)
+            {
+                return;
+            }
+        }
+        else
+        {
+            skipThisVolley = false;
         }
 
         eventsThisAttack = 0;
@@ -222,6 +237,7 @@ public class PeanutBehaviorController : CustomPlantBehaviorController
         tickCounter = 0;
         shownTier = -1;
         eventsThisAttack = 0;
+        skipThisVolley = false;
     }
 
     #endregion

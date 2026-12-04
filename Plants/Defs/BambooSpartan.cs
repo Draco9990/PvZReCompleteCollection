@@ -128,14 +128,14 @@ public class BambooSpartanBehaviorController : CustomPlantBehaviorController
         // the rect overlap already accounts for the zombie's own width.
         var triggerRect = new Rect(Plant.mX + 10f, Plant.mY - 50f, 150f, 60f);
 
-        // One pass over the shared zombie list (cheap tests first); the target is the nearest zombie in reach.
-        Zombie target = null;
+        // One pass over the shared zombie list (cheap tests first); every zombie in reach is a target (PvZ2 wiki: "AOE melee
+        // attacks with a range of two tiles ahead").
+        var targets = new List<Zombie>();
         foreach (var entry in ZombieSnapshot.Items(Board))
         {
             var zombie = entry.mItem;
             if (zombie == null
                 || (zombie.mRow != Plant.mRow && zombie.mZombieType != ZombieType.Boss)
-                || (target != null && zombie.mPosX >= target.mPosX)
                 || zombie.IsDeadOrDying()
                 || !zombie.EffectedByDamage(DamageRangeFlags.Ground)
                 || !triggerRect.Overlaps(zombie.GetZombieRect()))
@@ -143,10 +143,10 @@ public class BambooSpartanBehaviorController : CustomPlantBehaviorController
                 continue;
             }
 
-            target = zombie;
+            targets.Add(zombie);
         }
 
-        if (target == null)
+        if (targets.Count == 0)
         {
             return;
         }
@@ -157,7 +157,11 @@ public class BambooSpartanBehaviorController : CustomPlantBehaviorController
         // BattleTranceDamageMultiplier 300 means 3x (105) once the shield
         // (1400 of the 2000 combined health) is gone.
         bool shieldBroken = Plant.mPlantHealth <= ShieldBrokenHealthThreshold;
-        DamageZombie(target, shieldBroken ? 105 : 35, 0);
+        foreach (var target in targets)
+        {
+            DamageZombie(target, shieldBroken ? 105 : 35, 0);
+        }
+
         PlayAnimation(shieldBroken ? "battle_trance_attack" : "attack");
     }
 

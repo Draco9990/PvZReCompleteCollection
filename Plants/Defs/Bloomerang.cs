@@ -100,7 +100,7 @@ public class BloomerangBehaviorController : CustomPlantBehaviorController
             return;
         }
 
-        zombies.Sort((a, b) => a.mY.CompareTo(b.mY));
+        zombies.Sort((a, b) => a.mPosX.CompareTo(b.mPosX));
         var m_currentTarget = zombies.Count > 3 ? zombies[2] : zombies[zombies.Count - 1];
         
         var projectile = SpawnProjectile(BloomerangProjectileDefinition.BloomerangProjectileType);
@@ -127,6 +127,9 @@ public class BloomerangProjectileDefinition : CustomProjectileDefinition
 
         m_damage = 20;
         SetDamageRangeFlags(DamageRangeFlags.Ground);
+        // PvZ2 wiki: the boomerang "pierces the shields" of Shield Zombie, Excavator Zombie and the like - it hurts the zombie
+        // behind the shield, not the shield.
+        SetDamageFlags(DamageFlags.BypassesShield);
         SetHitSfx(CompleteCollectionMod.EgyptianAssetBundleId, "assets/plant/bloomerang/models/default/projectile_hit/sfx_hit.wav");
         
         RegisterSkin(new SpriteRendererProjectileSkin()
@@ -277,7 +280,7 @@ public class BloomerangProjectileBehaviorController : CustomProjectileBehaviorCo
             return null;
         }
 
-        zombies.Sort((a, b) => a.mY.CompareTo(b.mY));
+        zombies.Sort((a, b) => a.mPosX.CompareTo(b.mPosX));
         return zombies.Count > 3 ? zombies[2] : zombies[zombies.Count - 1];
     }
 

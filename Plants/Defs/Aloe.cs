@@ -31,8 +31,8 @@ public class AloeDefinition : CustomPlantDefinition
         m_entryStatus = ReloadedEntryStatus.Ready;
 
         SetName("Aloe", false);
-        SetDescription("Aloe soothes the plants around her. Whenever one of them is hurt, she heals it - then needs a few seconds to charge up again.", false);
-        SetTooltip("Heals hurt plants in the 3x3 area around her, every 5 seconds.", false);
+        SetDescription("Aloe soothes the plant right next to her, on her right. Whenever it is hurt, she heals it - then needs a few seconds to charge up again.", false);
+        SetTooltip("Heals the hurt plant immediately to her right, every 5 seconds.", false);
 
         // PvZ2 AloeDefault: Cost 75, Hitpoints 300, PacketCooldown 20. PacketCooldown 20 -> m_refreshTime 2000
         // (~100 ticks/sec, same mapping as every other port here).
@@ -102,7 +102,6 @@ public class AloeBehaviorController : CustomPlantBehaviorController
     private const int HealCooldownTicks = 5 * 100;
     private const float HealTriggerFraction = 0.8f;
     private const int HealAmount = 500;
-    private const int TileRadius = 1;
 
     // How often (ticks) a charged Aloe looks around for a hurt plant.
     private const int CheckInterval = 10;
@@ -186,7 +185,9 @@ public class AloeBehaviorController : CustomPlantBehaviorController
         }
     }
 
-    // Every live, healable plant in the 3x3 tiles around Aloe (herself included) at or under 80 % health.
+    // The live, healable plant on the tile immediately to Aloe's right (PvZ2 wiki: she heals "injured plants to their immediate
+    // right"; only Plant Food does the 3x3) at or under 80 % health. A list, as there can be more than one plant on a tile
+    // (Pea Vine on top of another plant).
     private List<Plant> FindHurtNeighbours()
     {
         var result = new List<Plant>();
@@ -200,8 +201,8 @@ public class AloeBehaviorController : CustomPlantBehaviorController
             var plant = item.mItem;
             if (plant == null
                 || plant.mDead
-                || Math.Abs(plant.mPlantCol - Plant.mPlantCol) > TileRadius
-                || Math.Abs(plant.mRow - Plant.mRow) > TileRadius
+                || plant.mPlantCol != Plant.mPlantCol + 1
+                || plant.mRow != Plant.mRow
                 || plant.mPlantMaxHealth <= 0
                 || plant.mPlantHealth <= 0
                 || plant.mPlantHealth >= plant.mPlantMaxHealth
