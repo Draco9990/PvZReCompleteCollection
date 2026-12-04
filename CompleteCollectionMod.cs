@@ -52,6 +52,12 @@ public class CompleteCollectionMod : MelonMod
     public static string ElectricPeashooterBundleId = "PvZCC_ElectricPeashooterAssets";
     public static string SnapPeaBundleId = "PvZCC_SnapPeaAssets";
     public static string InfinutBundleId = "PvZCC_InfinutAssets";
+    public static string GuacodileBundleId = "PvZCC_GuacodileAssets";
+    public static string HurrikaleBundleId = "PvZCC_HurrikaleAssets";
+    public static string WasabiWhipBundleId = "PvZCC_WasabiWhipAssets";
+    public static string GrimroseBundleId = "PvZCC_GrimroseAssets";
+    public static string LaserBeanBundleId = "PvZCC_LaserBeanAssets";
+    public static string UltomatoBundleId = "PvZCC_UltomatoAssets";
 
     #endregion
 
@@ -105,6 +111,12 @@ public class CompleteCollectionMod : MelonMod
             RegistryBridge.RegisterAssetBundle(ElectricPeashooterBundleId, "Mods/CompleteCollection/pvzelectric_peashooterbundle");
             RegistryBridge.RegisterAssetBundle(SnapPeaBundleId, "Mods/CompleteCollection/pvzsnappeabundle");
             RegistryBridge.RegisterAssetBundle(InfinutBundleId, "Mods/CompleteCollection/pvzinfinutbundle");
+            RegistryBridge.RegisterAssetBundle(GuacodileBundleId, "Mods/CompleteCollection/pvzguacodilebundle");
+            RegistryBridge.RegisterAssetBundle(HurrikaleBundleId, "Mods/CompleteCollection/pvzhurrikalebundle");
+            RegistryBridge.RegisterAssetBundle(WasabiWhipBundleId, "Mods/CompleteCollection/pvzwasabiwhipbundle");
+            RegistryBridge.RegisterAssetBundle(GrimroseBundleId, "Mods/CompleteCollection/pvzgrimrosebundle");
+            RegistryBridge.RegisterAssetBundle(LaserBeanBundleId, "Mods/CompleteCollection/pvzlaserbeanbundle");
+            RegistryBridge.RegisterAssetBundle(UltomatoBundleId, "Mods/CompleteCollection/pvzultomatobundle");
 
         };
         
@@ -170,6 +182,14 @@ public class CompleteCollectionMod : MelonMod
             CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<SnapPeaPeaProjectileDefinition>());
             CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<SnapPeaDefinition>());
             CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<InfinutDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<GuacodileProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<GuacodileChompProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<GuacodileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<HurrikaleDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<WasabiWhipDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<GrimroseDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<LaserBeanDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<UltomatoDefinition>());
 
             ZombieCards.RegisterAll();
         };
