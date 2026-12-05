@@ -100,6 +100,22 @@ public class PrimalWallnutBehaviorController : CustomPlantBehaviorController
 
     #region Methods
 
+    // PvZ2 wiki (international version): the Primal Wall-nut "has the ability to withstand instant kills from zombies such as
+    // Gargantuar Smashes, Zombot Missiles and their lasers. The mentioned instant kills will only deal 1500 damage". Plant.Squish
+    // is what the Gargantuar's smash (Zombie.SquishAllInSquare), the Zomboni and the Zombot's stomp all end in: for this plant
+    // it is turned into 1500 damage (OnSquishPrevented), and only a nut left with no health is squished after all.
+    private const int SquishDamage = 1500;
+
+    public override bool CanBeSquished()
+    {
+        return Plant == null || Plant.mPlantHealth <= SquishDamage;
+    }
+
+    public override void OnSquishPrevented()
+    {
+        Plant.mPlantHealth -= SquishDamage;
+    }
+
     private int CurrentTier
     {
         get
@@ -140,25 +156,4 @@ public class PrimalWallnutBehaviorController : CustomPlantBehaviorController
     }
 
     #endregion
-}
-
-// PvZ2 wiki (international version): the Primal Wall-nut "has the ability to withstand instant kills from zombies such as
-// Gargantuar Smashes, Zombot Missiles and their lasers. The mentioned instant kills will only deal 1500 damage". Plant.Squish
-// is what the Gargantuar's smash (Zombie.SquishAllInSquare), the Zomboni and the Zombot's stomp all end in: for this plant
-// it is turned into 1500 damage, and only a nut that is left with no health is squished after all.
-[HarmonyPatch(typeof(Plant), nameof(Plant.Squish))]
-public class PrimalWallnut_PlantSquish_Patch
-{
-    private const int SquishDamage = 1500;
-
-    public static bool Prefix(ref Plant __instance)
-    {
-        if (__instance == null || __instance.mDead || __instance.mSeedType != PrimalWallnutDefinition.PlantSeedType)
-        {
-            return true;
-        }
-
-        __instance.mPlantHealth -= SquishDamage;
-        return __instance.mPlantHealth <= 0;
-    }
 }

@@ -1,5 +1,5 @@
-using HarmonyLib;
 using Il2CppReloaded.Gameplay;
+using PvZReCoreLib.Content.Common.Behavior;
 using UnityEngine;
 
 namespace PvZCompleteCollection.Plants;
@@ -21,8 +21,8 @@ namespace PvZCompleteCollection.Plants;
 // (the game's splash particle and sound) and then Zombie.DieNoLoot (the same removal the game uses for a zombie that
 // has to disappear without loot).
 //
-// Like ZombiePushBack (CoreLib) the arc is driven from a postfix on Zombie.Update, in game ticks, so it follows the
-// game speed; the zombie's own walking is simply overwritten each tick while it is in the air.
+// Like ZombiePushBack (CoreLib) the arc is driven in game ticks (so it follows the game speed) by a ZombieEffect (LaunchEffect) on
+// the shared CoreLib ZombieEffects dispatcher; the zombie's own walking is simply overwritten each tick while it is in the air.
 public static class ZombieWaterLaunch
 {
     // true: a zombie that merely CAN swim (Normal, Flag, Conehead, Buckethead...) is drowned as well, so a knock into
@@ -32,19 +32,6 @@ public static class ZombieWaterLaunch
 
     private const float TileWidth = 80f;
     private const int LastColumnIndex = 8;
-
-    private sealed class LaunchState
-    {
-        public float StartX;
-        public float TargetX;
-        public float StartY;
-        public int TargetRow;
-        public float Hop;
-        public int ElapsedTicks;
-        public int TotalTicks;
-    }
-
-    private static readonly Dictionary<Zombie, LaunchState> Active = new Dictionary<Zombie, LaunchState>();
 
     // Zombies that already swim (or live in the water) are not thrown anywhere: they just get the weak pushback.
     public static bool IsSwimmer(Zombie zombie)
@@ -151,7 +138,7 @@ public static class ZombieWaterLaunch
         float bodyCenter = rect.x + rect.width / 2f;
         float tileCenter = board.GridToPixelX(targetColumn, targetRow) + TileWidth / 2f;
 
-        Active[zombie] = new LaunchState
+        ZombieEffects.Attach(zombie, new LaunchEffect
         {
             StartX = zombie.mPosX,
             TargetX = zombie.mPosX + (tileCenter - bodyCenter),
@@ -160,44 +147,20 @@ public static class ZombieWaterLaunch
             Hop = hop,
             ElapsedTicks = 0,
             TotalTicks = Math.Max(1, ticks),
-        };
+        });
     }
 
     public static bool IsLaunched(Zombie zombie)
     {
-        return zombie != null && Active.ContainsKey(zombie);
+        return ZombieEffects.Has<LaunchEffect>(zombie);
     }
 
-    // Called once per zombie per Zombie.Update.
-    public static void Advance(Zombie zombie)
+    // The arc is over: put the zombie down in its lane and apply the water rules.
+    internal static void Land(Zombie zombie, int targetRow, float targetX)
     {
-        if (zombie == null || !Active.TryGetValue(zombie, out var state))
-        {
-            return;
-        }
-
-        state.ElapsedTicks++;
-        float t = Mathf.Clamp01((float)state.ElapsedTicks / state.TotalTicks);
-
-        float landingY = zombie.GetPosYBasedOnRow(state.TargetRow);
-        zombie.mPosX = Mathf.Lerp(state.StartX, state.TargetX, t);
-        // This engine's Y grows downward, so the hop is a negative offset (same as ZombiePushBack).
-        zombie.mPosY = Mathf.Lerp(state.StartY, landingY, t) - 4f * state.Hop * t * (1f - t);
-
-        if (t < 1f)
-        {
-            return;
-        }
-
-        Active.Remove(zombie);
-        Land(zombie, state);
-    }
-
-    private static void Land(Zombie zombie, LaunchState state)
-    {
-        zombie.SetRow(state.TargetRow);
-        zombie.mPosX = state.TargetX;
-        zombie.mPosY = zombie.GetPosYBasedOnRow(state.TargetRow);
+        zombie.SetRow(targetRow);
+        zombie.mPosX = targetX;
+        zombie.mPosY = zombie.GetPosYBasedOnRow(targetRow);
 
         if (zombie.IsDeadOrDying())
         {
@@ -238,11 +201,38 @@ public static class ZombieWaterLaunch
     }
 }
 
-[HarmonyPatch(typeof(Zombie), nameof(Zombie.Update))]
-public class Zombie_Update_WaterLaunch_Patch
+// The arc, once per game tick. A zombie that dies in the air keeps flying (EndsOnDeath = false) and is put down by Land, which
+// leaves a dead zombie where it fell.
+internal sealed class LaunchEffect : ZombieEffect
 {
-    public static void Postfix(ref Zombie __instance)
+    public float StartX;
+    public float TargetX;
+    public float StartY;
+    public int TargetRow;
+    public float Hop;
+    public int ElapsedTicks;
+    public int TotalTicks;
+
+    public override bool IsBlocking => true;
+    public override string Kind => "mover";
+    public override bool EndsOnDeath => false;
+
+    public override void OnTick(Zombie zombie)
     {
-        ZombieWaterLaunch.Advance(__instance);
+        ElapsedTicks++;
+        float t = Mathf.Clamp01((float)ElapsedTicks / TotalTicks);
+
+        float landingY = zombie.GetPosYBasedOnRow(TargetRow);
+        zombie.mPosX = Mathf.Lerp(StartX, TargetX, t);
+        // This engine's Y grows downward, so the hop is a negative offset (same as ZombiePushBack).
+        zombie.mPosY = Mathf.Lerp(StartY, landingY, t) - 4f * Hop * t * (1f - t);
+
+        if (t < 1f)
+        {
+            return;
+        }
+
+        Done = true;
+        ZombieWaterLaunch.Land(zombie, TargetRow, TargetX);
     }
 }

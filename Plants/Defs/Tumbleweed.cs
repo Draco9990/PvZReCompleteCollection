@@ -14,6 +14,40 @@ using Type = Il2CppSystem.Type;
 
 namespace PvZCompleteCollection.Plants.Defs;
 
+// Tumbleweed - PvZ2 premium plant, checked against https://plantsvszombies.wiki.gg/wiki/Tumbleweed (and its Almanac /
+// upgrade templates) and PROJECTILETYPES.json (TumbleweedDefault, TumbleweedOnFire).
+//
+// Wiki vs code:
+//  * 50 sun, recharge 5.5 s, 15 damage (level 1)                            -> same.
+//  * Instant: planted, he vanishes into light and rolls straight down his lane; every zombie of a row-visit (the one he runs
+//    into + the ones in a 120 px forward sweep) takes the damage and rolls its own 60 % knockback of 1.53125 tiles, then he
+//    bounces into a neighbouring lane ("bouncing off zombies in-between lanes like Bowling Bulb")        -> same.
+//  * Torchwood: "if Tumbleweed encounters a Torchwood he will be set ablaze and deal fire damage to any zombie he bumps
+//    into" (TumbleweedOnFire: BaseDamage 40, SplashDamage 20, fire clips animation2/4/6, impact clips 4-6, spawn effect
+//    TUMBLEWEED_FIRE_EFFECT)                                                -> DONE: while he rolls through a Torchwood
+//    (same row, overlapping it) he ignites for good: the ball switches to its flame clip (animation4), a flame burst
+//    (the bundle's "fire" effect) plays on him, and every hit zombie takes 40 instead of 15 (chilled zombies are thawed, as
+//    a native fireball does) with the flame splat on it; zombies of the two lanes next to the one he hit, within one tile
+//    of the hit zombie, take the 20 splash. Torchwood's own Plant Food bonus is not ported (the wiki says it does not apply).
+//    The native Peashooter pea -> fire pea conversion (Plant.UpdateTorchwood -> Projectile.ConvertToFireball) only looks
+//    at pea projectile types, so Tumbleweed does the same test himself (his rect overlaps the Torchwood's, same row).
+//  * Toss off the lawn: "an even slimmer chance (depending on the type of zombie) to bounce zombies off the lawn
+//    completely", table 30 % / 15 % / 5 % / 0 %                           -> DONE (ZombieLawnToss): a hit zombie that
+//    survives the damage rolls TossChance by its type (30 % ordinary human-sized walkers, 15 % armoured/shield ones, 5 % big
+//    machines, 0 % Gargantuars etc. - the wiki lists PvZ2 zombies, so each Replanted zombie takes the bucket of its closest
+//    PvZ2 relative, see ZombieLawnToss.TossChance) and, on success, is thrown in an arc over the right edge and removed (no
+//    loot); a tossed zombie gets no knockback / stun.
+//  * Stun: "a slim chance to briefly stun" (upgrade table: stun duration 3 s at level 1; the data file says TumbleStunChance
+//    0.5 and 2 s - the wiki wins on the duration)                          -> DONE: a hit zombie that is not tossed rolls
+//    StunChance and, on success, is stunned 3 s with the game's butter immobiliser (Zombie.ApplyButter, as Stunion/Stallia;
+//    it skips what butter does not work on, i.e. the machines). The wiki gives NO number for the chance: 0.3 is a guess (the
+//    wiki calls the toss "even slimmer" than the stun, and the toss is up to 30 %, so the stun is a bit above that and well
+//    below the data's 0.5; the data's 50 % does not read as "slim").
+//  * Knockback 60 % x 1.53125 tiles; the wiki's tile figures use PvZ2's 64-unit tile, kept as 1.53125 of Replanted's 80 px.
+//
+// Not ported: the 15 % chance to plant several Tumbleweeds at once (multi-shot) and planting on an occupied tile; the
+// Appease-mint boost; Plant Food (none); level-ups (the wiki's 25/35/45 damage tiers, 3.5/4/4.5 s stun...); Mastery.
+// Hit sound: the code-driven SetHitSfx (CLAUDE.md rule 4); the rolling whooshes are baked into both rolling clips.
 [RegisterTypeInIl2Cpp]
 public class TumbleweedDefinition : CustomPlantDefinition
 {
@@ -183,6 +217,9 @@ public class TumbleweedProjectileDefinition : CustomProjectileDefinition
     // re-loading from the asset bundle on every impact.
     public GameObject HitEffectPrefab;
 
+    // The flame burst played on the ball when it ignites (PvZ2 TUMBLEWEED_FIRE_EFFECT, the bundle's "fire" effect).
+    public GameObject FireEffectPrefab;
+
     #endregion
 
     #region Constructors
@@ -200,6 +237,11 @@ public class TumbleweedProjectileDefinition : CustomProjectileDefinition
             CompleteCollectionMod.TumbleweedBundleId,
             "assets/plantrip/tumbleweed/models/default/projectile_hit/projectile_hit.prefab",
             prefab => HitEffectPrefab = prefab);
+
+        RegistryBridge.LoadAssetFromAssetBundle<GameObject>(
+            CompleteCollectionMod.TumbleweedBundleId,
+            "assets/plantrip/tumbleweed/models/default/effects/fire/fire.prefab",
+            prefab => FireEffectPrefab = prefab);
 
         RegisterSkin(new SpriteRendererProjectileSkin()
         {
@@ -269,6 +311,10 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
     // damage; the 60% knockback is rolled separately per zombie (KnockBack).
     private const float SweepRange = 120f;
 
+    // Fire (see the header): set for good once the ball has rolled through a Torchwood.
+    private bool onFire;
+    private int ignitionCheckTick;
+
     private bool isBouncing;
     private int bounceDirection;
     private int bounceTicksRemaining;
@@ -290,6 +336,8 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
     {
         base.Reset();
 
+        onFire = false;
+        ignitionCheckTick = 0;
         isBouncing = false;
         bounceDirection = 0;
         bounceTicksRemaining = 0;
@@ -315,15 +363,16 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
         // real bug where a roll of 1+ could still resolve to 0 actual hits
         // if this exact zombie briefly failed one of those checks despite
         // the engine already having called PreDoImpact for it.
-        DamageZombie(theZombie);
-        KnockBack(theZombie);
-        SpawnHitEffect(theZombie);
+        HitZombie(theZombie);
 
         foreach (var zombie in FindZombiesToHit(theZombie.mRow, theZombie.mPosX, theZombie))
         {
-            DamageZombie(zombie);
-            KnockBack(zombie);
-            SpawnHitEffect(zombie);
+            HitZombie(zombie);
+        }
+
+        if (onFire)
+        {
+            SplashZombies(theZombie);
         }
 
         // Board.mPlantRow.Length isn't actually the row count (it didn't
@@ -353,11 +402,113 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
     private const float KnockbackChance = 0.6f;
     private const float KnockbackTiles = 1.53125f;
 
+    // Wiki: "a slim chance to briefly stun", 3 s at level 1. The chance is not given anywhere readable (the data says 0.5 / 2 s,
+    // which the wiki's "slim" and its 3 s overrule); 0.3 is a guess, see the header.
+    private const float StunChance = 0.3f;
+    private const int StunTicks = 300;
+
+    // TumbleweedOnFire: BaseDamage 40, SplashDamage 20. The splash reaches the zombies of the two lanes beside the one that was
+    // hit, within a tile of it (in the hit lane the sweep already hits everything ahead of the ball).
+    private const int FireDamage = 40;
+    private const int FireSplashDamage = 20;
+    private const float SplashRange = 80f;
+
+    // Damage, then (for a zombie that survived) the toss / knockback / stun rolls, and the splat. The first zombie of a visit
+    // and every zombie of the sweep go through here.
+    private void HitZombie(Zombie zombie)
+    {
+        DealDamage(zombie, onFire ? FireDamage : ProjectileDefinition.m_damage);
+
+        if (onFire && zombie.mChilledCounter > 0)
+        {
+            // Fire thaws, as a native fireball does (Snapdragon's breath does the same).
+            zombie.mChilledCounter = 0;
+        }
+
+        bool dying = zombie.IsDeadOrDying();
+
+        // Off the lawn (wiki's toss table): a zombie that survived the hit and wins the roll is thrown, and the throw
+        // replaces its knockback and stun. A zombie that died of the hit still slides back as a corpse (see ZombiePushBack).
+        if (!dying && UnityEngine.Random.value < ZombieLawnToss.TossChance(zombie.mZombieType))
+        {
+            ZombieLawnToss.Launch(Board, zombie);
+        }
+        else
+        {
+            KnockBack(zombie);
+            if (!dying)
+            {
+                Stun(zombie);
+            }
+        }
+
+        SpawnHitEffect(zombie);
+    }
+
+    private void DealDamage(Zombie zombie, int damage)
+    {
+        if (damage == ProjectileDefinition.m_damage)
+        {
+            // The base helper: damage with the definition's flags + the code-driven hit sound.
+            DamageZombie(zombie);
+            return;
+        }
+
+        var customDef = ProjectileDefinition.TryCast<TumbleweedProjectileDefinition>();
+        zombie.TakeDamage(damage, customDef != null ? customDef.m_damageFlags : (DamageFlags)0);
+        if (customDef?.m_hitSfx != null)
+        {
+            PlayAudio(customDef.m_hitSfx);
+        }
+    }
+
     private void KnockBack(Zombie zombie)
     {
         if (UnityEngine.Random.value < KnockbackChance)
         {
             ZombiePushBack.Push(zombie, Board, TileWidth * KnockbackTiles, ZombiePushTicks);
+        }
+    }
+
+    // The game's own butter immobiliser (what Stunion and Stallia use): the zombie neither walks nor chews while
+    // Zombie.mButteredCounter runs, and may still be damaged. ApplyButter() is the native entry point (it skips what butter
+    // never works on, so the machines are unaffected); it sets 4 s, stretched here to the 3 s - or shortened, hence the
+    // assignment instead of a Max.
+    private void Stun(Zombie zombie)
+    {
+        if (UnityEngine.Random.value >= StunChance)
+        {
+            return;
+        }
+
+        zombie.ApplyButter();
+        if (zombie.mButteredCounter > 0)
+        {
+            zombie.mButteredCounter = StunTicks;
+        }
+    }
+
+    // The fire's splash: the zombies of the two lanes beside the hit zombie's, within SplashRange of it.
+    private void SplashZombies(Zombie hit)
+    {
+        foreach (var entry in ZombieSnapshot.Items(Board))
+        {
+            var zombie = entry.mItem;
+            if (zombie == null
+                || zombie == hit
+                || zombie.IsDeadOrDying()
+                || Math.Abs(zombie.mRow - hit.mRow) != 1
+                || Math.Abs(zombie.mPosX - hit.mPosX) > SplashRange
+                || !zombie.EffectedByDamage(DamageRangeFlags.Ground))
+            {
+                continue;
+            }
+
+            DealDamage(zombie, FireSplashDamage);
+            if (zombie.mChilledCounter > 0)
+            {
+                zombie.mChilledCounter = 0;
+            }
         }
     }
 
@@ -388,6 +539,11 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
     {
         base.PostUpdateNormalMotion();
 
+        if (!onFire && ++ignitionCheckTick % IgnitionCheckInterval == 0)
+        {
+            TryIgnite();
+        }
+
         if (!isBouncing)
         {
             return;
@@ -403,11 +559,98 @@ public class TumbleweedProjectileBehaviorController : CustomProjectileBehaviorCo
         }
     }
 
+    // Torchwood ignition. The native Torchwood only converts pea projectile types (Plant.UpdateTorchwood: same row, the
+    // projectile's rect overlapping the Torchwood's attack rect, type pea / snow pea), so for the Tumbleweed the same test is
+    // made here: a live Torchwood in the ball's row whose rect the ball's centre is inside. A tick or two of check interval is
+    // far finer than the ball's pace (about 1.5 px a tick) against an 80 px plant.
+    private const int IgnitionCheckInterval = 2;
+
+    private void TryIgnite()
+    {
+        if (Board?.m_plants?.m_list == null || Projectile.mDead)
+        {
+            return;
+        }
+
+        // The ball's rect is a native call: only made once a live Torchwood of the row is found (usually none).
+        bool haveBall = false;
+        float ballCenter = 0f;
+
+        foreach (var item in Board.m_plants.m_list)
+        {
+            var plant = item.mItem;
+            if (plant == null
+                || plant.mDead
+                || plant.mSeedType != SeedType.Torchwood
+                || plant.mRow != Projectile.mRow)
+            {
+                continue;
+            }
+
+            if (!haveBall)
+            {
+                var ballRect = Projectile.GetProjectileRect();
+                ballCenter = ballRect.x + ballRect.width / 2f;
+                haveBall = true;
+            }
+
+            var plantRect = plant.GetPlantRect();
+            if (ballCenter >= plantRect.x && ballCenter <= plantRect.x + plantRect.width)
+            {
+                Ignite();
+                return;
+            }
+        }
+    }
+
+    // The ball switches to its flame clip (the second variant of the rolling loop, "animation4" = TumbleweedOnFire's
+    // AttachedPAMAnimationToPlay animation4; the bundle has it looping with the rolling whooshes) and the ignition burst plays on it.
+    private void Ignite()
+    {
+        onFire = true;
+
+        try
+        {
+            var controllerObject = Projectile.mController?.gameObject;
+            if (controllerObject == null)
+            {
+                return;
+            }
+
+            UnityUtil.PlayAnimatorState(controllerObject, FireRollClip);
+
+            var customDef = ProjectileDefinition.TryCast<TumbleweedProjectileDefinition>();
+            if (customDef?.FireEffectPrefab != null)
+            {
+                // The burst's art is anchored at its own lowest point, like the ball's: both at the projectile's position.
+                // Lifetime: the clip is 19 frames at 30 fps.
+                ZombieClipEffect.SpawnAtWorld(customDef.FireEffectPrefab, controllerObject.transform.position, 0.8f, "animation2");
+            }
+        }
+        catch (Exception e)
+        {
+            MelonLogger.Warning($"[Tumbleweed] ignition effects failed: {e.Message}");
+        }
+    }
+
+    // The rolling and impact clips of the lit ball (PvZ2: attached animation4, impact animation5, the same size variant as
+    // the plain ball's animation3 / the splat's default).
+    private const string FireRollClip = "animation4";
+    private const string FireHitClip = "animation5";
+    private const float FireHitSeconds = 0.9f;
+
     private void SpawnHitEffect(Zombie theZombie)
     {
         var customDef = ProjectileDefinition.TryCast<TumbleweedProjectileDefinition>();
         if (customDef?.HitEffectPrefab == null || theZombie.mController == null)
         {
+            return;
+        }
+
+        if (onFire)
+        {
+            // The flame splat. 25 frames at 30 fps.
+            ZombieClipEffect.SpawnHit(theZombie, customDef.HitEffectPrefab, FireHitSeconds, FireHitClip);
             return;
         }
 

@@ -58,6 +58,21 @@ public class CompleteCollectionMod : MelonMod
     public static string GrimroseBundleId = "PvZCC_GrimroseAssets";
     public static string LaserBeanBundleId = "PvZCC_LaserBeanAssets";
     public static string UltomatoBundleId = "PvZCC_UltomatoAssets";
+    public static string ThymeWarpBundleId = "PvZCC_ThymeWarpAssets";
+    public static string ChiliBeanBundleId = "PvZCC_ChiliBeanAssets";
+    public static string HomingThistleBundleId = "PvZCC_HomingThistleAssets";
+    public static string SlingPeaBundleId = "PvZCC_SlingPeaAssets";
+    public static string HammeruitBundleId = "PvZCC_HammeruitAssets";
+    public static string SunBeanBundleId = "PvZCC_SunBeanAssets";
+    public static string BlockoliBundleId = "PvZCC_BlockoliAssets";
+    public static string AppleMortarBundleId = "PvZCC_AppleMortarAssets";
+    public static string LavaGuavaBundleId = "PvZCC_LavaGuavaAssets";
+    public static string DartichokeBundleId = "PvZCC_DartichokeAssets";
+    public static string PuffballBundleId = "PvZCC_PuffballAssets";
+    public static string BoomberryBundleId = "PvZCC_BoomberryAssets";
+    public static string HotDateBundleId = "PvZCC_HotDateAssets";
+    public static string KiwiBeastBundleId = "PvZCC_KiwiBeastAssets";
+    public static string GhostPepperBundleId = "PvZCC_GhostPepperAssets";
 
     #endregion
 
@@ -117,6 +132,21 @@ public class CompleteCollectionMod : MelonMod
             RegistryBridge.RegisterAssetBundle(GrimroseBundleId, "Mods/CompleteCollection/pvzgrimrosebundle");
             RegistryBridge.RegisterAssetBundle(LaserBeanBundleId, "Mods/CompleteCollection/pvzlaserbeanbundle");
             RegistryBridge.RegisterAssetBundle(UltomatoBundleId, "Mods/CompleteCollection/pvzultomatobundle");
+            RegistryBridge.RegisterAssetBundle(ThymeWarpBundleId, "Mods/CompleteCollection/pvzthymewarpbundle");
+            RegistryBridge.RegisterAssetBundle(ChiliBeanBundleId, "Mods/CompleteCollection/pvzchilibeanbundle");
+            RegistryBridge.RegisterAssetBundle(HomingThistleBundleId, "Mods/CompleteCollection/pvzhomingthistlebundle");
+            RegistryBridge.RegisterAssetBundle(SlingPeaBundleId, "Mods/CompleteCollection/pvzslingpeabundle");
+            RegistryBridge.RegisterAssetBundle(HammeruitBundleId, "Mods/CompleteCollection/pvzhammeruitbundle");
+            RegistryBridge.RegisterAssetBundle(SunBeanBundleId, "Mods/CompleteCollection/pvzsunbeanbundle");
+            RegistryBridge.RegisterAssetBundle(BlockoliBundleId, "Mods/CompleteCollection/pvzblockolibundle");
+            RegistryBridge.RegisterAssetBundle(AppleMortarBundleId, "Mods/CompleteCollection/pvzapplemortarbundle");
+            RegistryBridge.RegisterAssetBundle(LavaGuavaBundleId, "Mods/CompleteCollection/pvzlavaguavabundle");
+            RegistryBridge.RegisterAssetBundle(DartichokeBundleId, "Mods/CompleteCollection/pvzdartichokebundle");
+            RegistryBridge.RegisterAssetBundle(PuffballBundleId, "Mods/CompleteCollection/pvzpuffballbundle");
+            RegistryBridge.RegisterAssetBundle(BoomberryBundleId, "Mods/CompleteCollection/pvzboomberrybundle");
+            RegistryBridge.RegisterAssetBundle(HotDateBundleId, "Mods/CompleteCollection/pvzhotdatebundle");
+            RegistryBridge.RegisterAssetBundle(KiwiBeastBundleId, "Mods/CompleteCollection/pvzkiwibeastbundle");
+            RegistryBridge.RegisterAssetBundle(GhostPepperBundleId, "Mods/CompleteCollection/pvzghostpepperbundle");
 
         };
         
@@ -190,6 +220,27 @@ public class CompleteCollectionMod : MelonMod
             CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<GrimroseDefinition>());
             CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<LaserBeanDefinition>());
             CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<UltomatoDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<ThymeWarpDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<ChiliBeanDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<HomingThistleProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<HomingThistleDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<SlingPeaProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<SlingPeaDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<HammeruitDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<SunBeanDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<BlockoliDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<AppleMortarProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<AppleMortarDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<LavaGuavaDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<DartichokeLeafProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<DartichokeCritProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<DartichokeDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<PuffballDefinition>());
+            CustomContentRegistry.RegisterCustomProjectile(ScriptableObject.CreateInstance<BoomberryProjectileDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<BoomberryDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<HotDateDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<KiwiBeastDefinition>());
+            CustomContentRegistry.RegisterCustomPlant(ScriptableObject.CreateInstance<GhostPepperDefinition>());
 
             ZombieCards.RegisterAll();
         };

@@ -1,4 +1,4 @@
-using HarmonyLib;
+using PvZReCoreLib.Content.Common.Behavior;
 using Il2CppReloaded.Gameplay;
 using UnityEngine;
 
@@ -11,26 +11,17 @@ namespace PvZCompleteCollection.Plants;
 // 240 wide, is not ported: custom plants have no Plant Food power here.)
 //
 // Moving a zombie to another lane is Zombie.SetRow(row) plus its Y (Zombie.GetPosYBasedOnRow), the same thing
-// ZombieWaterLaunch does for Spring Bean. The slide is driven from a postfix on Zombie.Update in game ticks, so it
-// follows the game speed; the lane itself (what the zombie targets and chews) switches half-way through.
+// ZombieWaterLaunch does for Spring Bean. The slide is driven in game ticks (so it follows the game speed) by a ZombieEffect
+// (LureEffect) on the shared CoreLib ZombieEffects dispatcher; the lane itself (what the zombie targets and chews) switches
+// half-way through.
 public static class ZombieLaneLure
 {
     // 0.6 s at ~100 ticks/sec.
     public const int SlideTicks = 60;
 
-    private sealed class SlideState
-    {
-        public float StartY;
-        public int TargetRow;
-        public int ElapsedTicks;
-        public bool RowSwitched;
-    }
-
-    private static readonly Dictionary<Zombie, SlideState> Active = new Dictionary<Zombie, SlideState>();
-
     public static bool IsSliding(Zombie zombie)
     {
-        return zombie != null && Active.ContainsKey(zombie);
+        return ZombieEffects.Has<LureEffect>(zombie);
     }
 
     // Zombies PvZ2's Sweet Potato cannot move (its MovableZombies exclude list: vehicles, barrel/ballista riders...),
@@ -92,52 +83,50 @@ public static class ZombieLaneLure
 
     public static void Start(Zombie zombie, int targetRow)
     {
-        Active[zombie] = new SlideState
+        ZombieEffects.Attach(zombie, new LureEffect
         {
             StartY = zombie.mPosY,
             TargetRow = targetRow,
-        };
-    }
-
-    // Called once per zombie per Zombie.Update.
-    public static void Advance(Zombie zombie)
-    {
-        if (zombie == null || !Active.TryGetValue(zombie, out var state))
-        {
-            return;
-        }
-
-        if (zombie.IsDeadOrDying() || zombie.mMindControlled)
-        {
-            Active.Remove(zombie);
-            return;
-        }
-
-        state.ElapsedTicks++;
-        float t = Mathf.Clamp01((float)state.ElapsedTicks / SlideTicks);
-        float eased = t * t * (3f - 2f * t);
-
-        if (!state.RowSwitched && t >= 0.5f)
-        {
-            state.RowSwitched = true;
-            zombie.SetRow(state.TargetRow);
-        }
-
-        zombie.mPosY = Mathf.Lerp(state.StartY, zombie.GetPosYBasedOnRow(state.TargetRow), eased);
-
-        if (t >= 1f)
-        {
-            Active.Remove(zombie);
-            zombie.mPosY = zombie.GetPosYBasedOnRow(state.TargetRow);
-        }
+        });
     }
 }
 
-[HarmonyPatch(typeof(Zombie), nameof(Zombie.Update))]
-public class Zombie_Update_LaneLure_Patch
+// The slide, once per game tick. A zombie that dies or is mind-controlled drops out of it (EndsOnDeath for the first, the check in
+// OnTick for the second).
+internal sealed class LureEffect : ZombieEffect
 {
-    public static void Postfix(ref Zombie __instance)
+    public float StartY;
+    public int TargetRow;
+    private int elapsedTicks;
+    private bool rowSwitched;
+
+    public override bool IsBlocking => true;
+    public override string Kind => "mover";
+
+    public override void OnTick(Zombie zombie)
     {
-        ZombieLaneLure.Advance(__instance);
+        if (zombie.mMindControlled)
+        {
+            Done = true;
+            return;
+        }
+
+        elapsedTicks++;
+        float t = Mathf.Clamp01((float)elapsedTicks / ZombieLaneLure.SlideTicks);
+        float eased = t * t * (3f - 2f * t);
+
+        if (!rowSwitched && t >= 0.5f)
+        {
+            rowSwitched = true;
+            zombie.SetRow(TargetRow);
+        }
+
+        zombie.mPosY = Mathf.Lerp(StartY, zombie.GetPosYBasedOnRow(TargetRow), eased);
+
+        if (t >= 1f)
+        {
+            Done = true;
+            zombie.mPosY = zombie.GetPosYBasedOnRow(TargetRow);
+        }
     }
 }

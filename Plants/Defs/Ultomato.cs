@@ -314,7 +314,7 @@ public class UltomatoBehaviorController : CustomPlantBehaviorController
         string clip = $"animation{stage}";
         if (UltomatoDefinition.BeamPrefab != null)
         {
-            var beam = ZombieClipEffect.Spawn(target, UltomatoDefinition.BeamPrefab, clip, EffectFallbackSeconds, MouthWorldPosition(stage));
+            var beam = ZombieClipEffect.Spawn(target, UltomatoDefinition.BeamPrefab, clip, EffectFallbackSeconds, MouthWorldPosition(stage), 1f, null, ZombieClipEffect.TorsoHeight);
             if (!loggedBeamState)
             {
                 // Diagnostic (the beam was not seen in the first test): once per session, what the first pulse had.

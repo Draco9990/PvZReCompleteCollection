@@ -81,8 +81,8 @@ public class ExplodeONutDefinition : CustomPlantDefinition
 // the default state and loops the three, so this controller only has to switch between them as health
 // drops (the same thirds Replanted's native Wall-nut uses).
 //
-// The explosion: CoreLib has no "plant died" hook, so two Harmony patches below (in this mod, not in
-// CoreLib) watch Plant.Die and Plant.Squish for this plant's controller and call Explode() first.
+// The explosion: CoreLib has no "plant died" hook, so a Harmony patch below (in this mod, not in
+// CoreLib) watches Plant.Die for this plant's controller and calls Explode() first; a squish goes through CanBeSquished / OnSquishPrevented.
 [RegisterTypeInIl2Cpp]
 public class ExplodeONutBehaviorController : CustomPlantBehaviorController
 {
@@ -146,7 +146,24 @@ public class ExplodeONutBehaviorController : CustomPlantBehaviorController
         PlayAnimation(TierClips[tier]);
     }
 
-    // Called by the patches below just before the game removes this nut because zombies destroyed it.
+    // Zomboni / Gargantuar and the like flatten a plant without taking its health down: that is a destruction too. CoreLib's one
+    // Plant.Squish hook refuses the squish (CanBeSquished) and tells us (OnSquishPrevented): the nut blows up and removes itself
+    // instead of being flattened first.
+    public override bool CanBeSquished()
+    {
+        return false;
+    }
+
+    public override void OnSquishPrevented()
+    {
+        Explode();
+        if (Plant != null && !Plant.mDead)
+        {
+            Plant.Die();
+        }
+    }
+
+    // Called by OnSquishPrevented and by the Plant.Die patch below, just before this nut leaves the board because zombies destroyed it.
     public void Explode()
     {
         if (exploded)
@@ -190,22 +207,6 @@ public class ExplodeONut_PlantDie_Patch
     public static void Prefix(ref Plant __instance)
     {
         if (__instance == null || __instance.mDead || __instance.mPlantHealth > 0)
-        {
-            return;
-        }
-
-        CustomPlantBehaviorController.GetFor(__instance)?.TryCast<ExplodeONutBehaviorController>()?.Explode();
-    }
-}
-
-// Zomboni / Gargantuar and the like flatten a plant without taking its health down: that is a
-// destruction too (the nut blows up under them).
-[HarmonyPatch(typeof(Plant), nameof(Plant.Squish))]
-public class ExplodeONut_PlantSquish_Patch
-{
-    public static void Prefix(ref Plant __instance)
-    {
-        if (__instance == null || __instance.mDead)
         {
             return;
         }

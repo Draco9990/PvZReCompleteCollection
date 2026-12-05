@@ -185,7 +185,7 @@ public class LaserBeanBehaviorController : CustomPlantBehaviorController
         // The beam first (it is the art that links the mouth to the last zombie), then the damage and the bursts.
         if (LaserBeanDefinition.BeamPrefab != null && farthest != null)
         {
-            ZombieClipEffect.Spawn(farthest, LaserBeanDefinition.BeamPrefab, "animation", EffectFallbackSeconds, MouthWorldPosition());
+            ZombieClipEffect.Spawn(farthest, LaserBeanDefinition.BeamPrefab, "animation", EffectFallbackSeconds, MouthWorldPosition(), 1f, null, ZombieClipEffect.TorsoHeight);
         }
 
         foreach (var zombie in victims)

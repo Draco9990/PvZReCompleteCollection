@@ -318,7 +318,7 @@ public class ElectricPeaBehaviorController : CustomProjectileBehaviorController
             entry.Zombie.TakeDamage(BoltDamage, customDef.m_damageFlags);
             if (customDef?.HitEffectPrefab != null)
             {
-                ZombieClipEffect.Spawn(entry.Zombie, customDef.HitEffectPrefab, "animation", 1f, ballCenter, 1f, BallCenter);
+                ZombieClipEffect.Spawn(entry.Zombie, customDef.HitEffectPrefab, "animation", 1f, ballCenter, 1f, BallCenter, ZombieClipEffect.TorsoHeight);
             }
         }
     }
@@ -342,19 +342,26 @@ public class ElectricPeaBehaviorController : CustomProjectileBehaviorController
             Bounds bounds = default;
             foreach (var renderer in obj.GetComponentsInChildren<Renderer>(false))
             {
-                if (renderer == null || !renderer.enabled || renderer.bounds.size.sqrMagnitude <= 0f)
+                if (renderer == null || !renderer.enabled)
+                {
+                    continue;
+                }
+
+                // Renderer.bounds is a native call, and the bolt links ask for this every frame: read it once.
+                var rendererBounds = renderer.bounds;
+                if (rendererBounds.size.sqrMagnitude <= 0f)
                 {
                     continue;
                 }
 
                 if (!any)
                 {
-                    bounds = renderer.bounds;
+                    bounds = rendererBounds;
                     any = true;
                 }
                 else
                 {
-                    bounds.Encapsulate(renderer.bounds);
+                    bounds.Encapsulate(rendererBounds);
                 }
             }
 
